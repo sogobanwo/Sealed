@@ -1,0 +1,7 @@
+node_modules
+apps/web/dist
+e2e/artifacts
+.DS_Store
+.env
+qr-cases.json
+data/

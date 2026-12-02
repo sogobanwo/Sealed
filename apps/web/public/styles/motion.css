@@ -1,0 +1,47 @@
+/* Sealed — motion system. Every animation starts from a hidden/offset state
+   and ends on the element's normal style, so "reduce motion" shows final UI. */
+@keyframes s-up{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+@keyframes s-fade{from{opacity:0}to{opacity:1}}
+@keyframes s-pop{0%{opacity:0;transform:scale(.6)}60%{opacity:1;transform:scale(1.08)}100%{transform:scale(1)}}
+@keyframes s-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
+@keyframes s-draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes s-shake{0%,100%{transform:none}20%,60%{transform:translateX(-7px)}40%,80%{transform:translateX(7px)}}
+@keyframes s-sheet{from{transform:translateY(100%)}to{transform:none}}
+@keyframes s-shine{0%{background-position:150% 0}55%,100%{background-position:-60% 0}}
+@keyframes s-ripple{0%,100%{opacity:1}50%{opacity:.35}}
+@keyframes s-ping{0%{box-shadow:0 0 0 0 rgba(221,243,106,.7)}100%{box-shadow:0 0 0 10px rgba(221,243,106,0)}}
+@keyframes s-halo{0%,100%{box-shadow:0 0 0 0 rgba(221,243,106,.35)}50%{box-shadow:0 0 0 16px rgba(221,243,106,0)}}
+@keyframes s-zoom{from{transform:scale(1)}to{transform:scale(1.07)}}
+@keyframes s-bar{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes s-tick{0%{opacity:0;transform:translateX(-8px)}100%{opacity:1;transform:none}}
+
+.a-up{animation:s-up .7s cubic-bezier(.2,.8,.2,1) both}
+.a-fade{animation:s-fade .6s ease-out both}
+.a-pop{animation:s-pop .6s cubic-bezier(.2,.9,.3,1.3) both}
+.a-float{animation:s-float 5s ease-in-out infinite}
+.a-float2{animation:s-float 6s ease-in-out -2.5s infinite}
+.a-draw{stroke-dasharray:1;animation:s-draw .7s .35s cubic-bezier(.6,0,.2,1) both}
+.a-shake{animation:s-shake .5s .4s ease-in-out both}
+.a-sheet{animation:s-sheet .5s cubic-bezier(.2,.9,.25,1) both}
+.a-ripple circle{animation:s-ripple 4s ease-in-out infinite}
+.a-ripple circle:nth-child(2){animation-delay:.6s}.a-ripple circle:nth-child(3){animation-delay:1.2s}
+.a-ping{animation:s-ping 1.6s ease-out infinite}
+.a-halo{animation:s-halo 2.6s ease-in-out infinite}
+.a-zoom{animation:s-zoom 14s ease-in-out infinite alternate}
+.a-bar{transform-origin:left;animation:s-bar 1.2s .3s cubic-bezier(.2,.8,.2,1) both}
+.a-tick{animation:s-tick .45s ease-out both}
+.a-shine{background-image:linear-gradient(110deg,transparent 35%,rgba(255,255,255,.28) 50%,transparent 65%);background-size:250% 100%;background-repeat:no-repeat;animation:s-shine 4s ease-in-out 1s infinite}
+
+.d1{animation-delay:.08s}.d2{animation-delay:.16s}.d3{animation-delay:.24s}.d4{animation-delay:.32s}
+.d5{animation-delay:.4s}.d6{animation-delay:.5s}.d7{animation-delay:.6s}.d8{animation-delay:.75s}
+
+.a-lift{transition:transform .25s cubic-bezier(.2,.8,.2,1),box-shadow .25s ease}
+.a-lift:hover{transform:translateY(-4px);box-shadow:0 22px 40px -24px rgba(15,42,29,.45)}
+.a-press{transition:transform .15s ease,filter .15s ease}
+.a-press:hover{filter:brightness(1.06)}
+.a-press:active{transform:scale(.97)}
+.a-link{transition:color .2s ease}
+
+@media (prefers-reduced-motion: reduce){
+  [class*="a-"],[class*="a-"] *{animation:none!important;transition:none!important}
+}

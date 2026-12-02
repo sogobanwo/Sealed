@@ -1,0 +1,22 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "strict": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true,
+    "skipLibCheck": true,
+    "types": ["node"],
+    "paths": {
+      "@sealed/core": ["./packages/core/src/index.ts"],
+      "@sealed/chain": ["./packages/chain/src/index.ts"],
+      "@sealed/qr": ["./packages/qr/src/index.ts"]
+    }
+  },
+  "include": ["packages/*/src", "packages/*/test", "apps/web/src", "apps/server/src", "apps/server/test"]
+}

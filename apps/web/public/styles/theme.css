@@ -1,0 +1,37 @@
+/* Sealed — colour tokens. Light is the default; any ancestor with .dk switches to dark. */
+:root{
+  --bg:#F3F4F1;--surface:#FFFFFF;--surface-2:#F6F7F4;
+  --line:#E7E9E3;--line-2:#EEF0EB;--line-3:#D5D9D0;--line-4:#C9CEC6;
+  --ink:#121614;--ink-2:#4B524D;--muted:#6B726C;
+  --inv-bg:#121614;--inv-fg:#FFFFFF;--icon-fill:#FFFFFF;
+  --forest:#0F2A1D;--primary:#17804A;--primary-ink:#17804A;--primary-ink-hover:#0F5F36;
+  --primary-soft:#E5F4EA;--primary-ring:#9FD7B5;--ok-wash:#F0F9F3;
+  --pq-ink:#5B4BD8;--pq-ink-2:#3F31B8;--pq-soft:#EEEBFF;--pq-wash:#FBFAFF;--pq-line:#DCD6FF;--pq-track:#EDEBF7;
+  --amber-wash:#FFFBEB;--amber-soft:#FEF3C7;--amber-line:#FDE7B0;--amber-ink:#92400E;--amber-icon:#B45309;
+  --red-wash:#FFF7F8;--red-wash-2:#FFF1F3;--red-soft:#FFE4E8;--red-line:#FBCFD7;--red-ink:#9F1239;--red-ink-2:#BE123C;
+  --t1:#F4EFE3;--t2:#FFF4D6;--t3:#FDE8E1;--t4:#EEF3E6;--t5:#E6EEF8;--t6:#FCE6D8;--t7:#FBE3E3;--t8:#F7EFD9;
+  --shadow:rgba(15,42,29,.4);
+}
+.dk{
+  --bg:#0A0E0C;--surface:#141A17;--surface-2:#1B2320;
+  --line:#27312C;--line-2:#1F2824;--line-3:#36423C;--line-4:#45524B;
+  --ink:#ECF1EE;--ink-2:#B2BDB6;--muted:#8C9991;
+  --inv-bg:#ECF1EE;--inv-fg:#0A0E0C;--icon-fill:#26302B;
+  --forest:#103221;--primary:#1B9455;--primary-ink:#5BD592;--primary-ink-hover:#8BE6B2;
+  --primary-soft:#14301F;--primary-ring:#2C6B47;--ok-wash:#11291B;
+  --pq-ink:#B1A6FF;--pq-ink-2:#C4BBFF;--pq-soft:#251F47;--pq-wash:#15132A;--pq-line:#3A3366;--pq-track:#25223A;
+  --amber-wash:#251E0D;--amber-soft:#33280C;--amber-line:#4A3A16;--amber-ink:#F2B755;--amber-icon:#F2B755;
+  --red-wash:#231015;--red-wash-2:#2A1118;--red-soft:#3A1520;--red-line:#5A1F2B;--red-ink:#FB8DA0;--red-ink-2:#FB7185;
+  --t1:#2A251B;--t2:#2D2714;--t3:#2E1D18;--t4:#1D2619;--t5:#18202B;--t6:#2C1E16;--t7:#2C1A1A;--t8:#2A2416;
+  --shadow:rgba(0,0,0,.6);
+  color-scheme:dark;
+}
+.dk input::placeholder{color:#6F7C75}
+/* theme switch: reflects the active theme */
+.tgl{position:relative;display:inline-block;flex:none;width:42px;height:24px;border-radius:999px;background:var(--line-3);transition:background .25s}
+.tgl-k{position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#FFFFFF;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .25s cubic-bezier(.2,.8,.2,1)}
+.dk .tgl{background:var(--primary)}
+.dk .tgl-k{transform:translateX(18px)}
+.ic-sun{display:none}
+.dk .ic-sun{display:block}
+.dk .ic-moon{display:none}

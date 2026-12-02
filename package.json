@@ -1,0 +1,33 @@
+{
+  "name": "sealed",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Sealed: post-quantum receipts nobody can fake, built on QoreChain.",
+  "license": "MIT",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22.6"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "node apps/web/build.mjs",
+    "start": "node --experimental-strip-types --no-warnings apps/server/src/server.ts",
+    "test": "node --experimental-strip-types --no-warnings --test \"packages/*/test/*.test.ts\" \"apps/server/test/*.test.ts\"",
+    "test:e2e": "node e2e/run.mjs",
+    "test:qr": "node --experimental-strip-types --no-warnings scripts/qr-cases.ts > qr-cases.json && python3 scripts/verify-qr.py qr-cases.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "check": "npm run typecheck && npm test && npm run build && npm run test:e2e"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "esbuild": "^0.25.0",
+    "playwright": "^1.50.0",
+    "typescript": "^5.8.0"
+  }
+}
