@@ -124,15 +124,20 @@ export async function findQorexEvm(timeoutMs = 1500): Promise<Eip1193 | undefine
   return found;
 }
 
-function mapError(e: unknown): WalletError {
-  const err = e as { code?: number; message?: string; data?: unknown };
+export function mapError(e: unknown): WalletError {
+  const err = e as { code?: number; message?: string; reason?: string; data?: unknown };
   const code = typeof err?.code === 'number' ? err.code : undefined;
-  const text = `${err?.message ?? String(e)} ${typeof err?.data === 'string' ? err.data : JSON.stringify(err?.data ?? '')}`;
+  // QoreX puts its specific cause in `reason` (e.g. pqc-key-missing); the chain's refusals arrive as message text.
+  const said = err?.message?.trim() ?? '';
+  const text = `${said || String(e)} ${err?.reason ?? ''} ${typeof err?.data === 'string' ? err.data : JSON.stringify(err?.data ?? '')}`;
   if (code === 4001) return new WalletError('rejected', 'You cancelled in QoreX. Nothing was sent.', code);
   if (text.includes(strip(ERR_NO_PQC_KEY)) || /pqc|ml-dsa|authori[sz]ation window/i.test(text))
-    return new WalletError('no_pqc_key', 'This QoreX account has no post-quantum key yet. Open QoreX, set up ML-DSA for it, then try again.', code);
+    return new WalletError('no_pqc_key', 'This QoreX account has no post-quantum key on QoreChain yet. In QoreX, send one small transfer from this account (that registers its ML-DSA-87 key), then try again.', code);
   if (text.includes(strip(ERR_ALREADY_SEALED))) return new WalletError('broadcast_failed', 'This exact receipt is already sealed.', code);
-  if (code === 4100) return new WalletError('rejected', 'QoreX did not allow this. Unlock it, approve this site, and use an account imported from MetaMask (EVM accounts only).', code);
+  if (code === 4100) {
+    const hint = 'QoreX refused this account. Use an account imported from MetaMask (QoreX → Your accounts → "Add an Ethereum account (coin 60)"), unlock QoreX and approve this site.';
+    return new WalletError('rejected', said ? `${hint} QoreX said: "${said}"` : hint, code);
+  }
   if (code === 4902) return new WalletError('wrong_network', 'QoreX is on a different network. In QoreX, switch to testnet (diana) and try again.', code);
   if (code === 4200) return new WalletError('unsupported', 'This version of QoreX does not support that request. Update QoreX and try again.', code);
   if (/insufficient|funds/i.test(text)) return new WalletError('broadcast_failed', 'Not enough test QOR to pay the fee. Get free test QOR from the faucet.', code);

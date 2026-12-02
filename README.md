@@ -147,7 +147,7 @@ Screenshots land in `e2e/artifacts/`.
 
 - [x] SealedRegistry contract with tests; every seal comes from an account with an ML-DSA-87 key
 - [x] Public repo, MIT licence, README, AI_USAGE.md
-- [ ] Deploy SealedRegistry on testnet and put its address here and in `config.js`
+- [x] SealedRegistry deployed on testnet (qorechain-diana, EVM 9800): `0x87beff6645a9cd51a121daa4136198d9c96814d3` (`requirePqc` on)
 - [ ] Record the ≤3-minute video: seal → scan → green; edit the amount → red
 - [ ] List the testnet address(es) used and one sealed tx hash here
 - [ ] Update the GitHub links in `apps/web/src/components/Footer.tsx`

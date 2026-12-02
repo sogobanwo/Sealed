@@ -68,6 +68,10 @@ test('QoreX wallet: wrong network, missing registry and errors become plain lang
   await assert.rejects(fail({ code: -32000, message: 'pqc: no evm authorisation window' }), (e: WalletError) => e.kind === 'no_pqc_key');
   await assert.rejects(fail({ code: -32603, message: 'execution reverted', data: '0xf90bb513' + FP }), (e: WalletError) => /already sealed/.test(e.message));
   await assert.rejects(fail({ code: 4902 }), (e: WalletError) => e.kind === 'wrong_network');
+  // QoreX's documented 4100 causes: missing PQC key (reason field) and a coin-118 account (message text)
+  await assert.rejects(fail({ code: 4100, message: 'Not authorised', reason: 'pqc-key-missing' }), (e: WalletError) => e.kind === 'no_pqc_key');
+  const coin118 = "QoreX: this account uses the QoreChain (coin 118) key and cannot send on QoreChain's EVM lane";
+  await assert.rejects(fail({ code: 4100, message: coin118 }), (e: WalletError) => e.kind === 'rejected' && e.message.includes(coin118) && /coin 60/.test(e.message));
 });
 
 const HASH = '0x' + 'cd'.repeat(32);
