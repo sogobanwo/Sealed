@@ -148,9 +148,11 @@ Screenshots land in `e2e/artifacts/`.
 - [x] SealedRegistry contract with tests; every seal comes from an account with an ML-DSA-87 key
 - [x] Public repo, MIT licence, README, AI_USAGE.md
 - [x] SealedRegistry deployed on testnet (qorechain-diana, EVM 9800): `0x87beff6645a9cd51a121daa4136198d9c96814d3` (`requirePqc` on)
-- [ ] Record the ≤3-minute video: seal → scan → green; edit the amount → red
-- [ ] List the testnet address(es) used and one sealed tx hash here
-- [ ] Update the GitHub links in `apps/web/src/components/Footer.tsx`
+- [x] Demo video: https://youtu.be/x6M-0Dn7VL8
+- [x] Live seal on testnet, block 11,153,169, from seller `0x1449d90660020094959b6e788da1a667b817a637`, receipt total ₦17,550, `pqcProven` true:
+  EVM tx [`0xb3ec467aa991b28876cbc672e3ab0b083279556146cb39d3b87692d0a4d955c5`](https://explore.qore.network/tx/0xb3ec467aa991b28876cbc672e3ab0b083279556146cb39d3b87692d0a4d955c5?network=testnet)
+  (QoreChain tx `74AA953DC67B0FB194BC1C419ACFA517CFAC89286A86CA6CDE33FECF43AE6993`)
+- [x] Footer links point to the repo, README, demo video and AI_USAGE.md
 
 ## Credits
 

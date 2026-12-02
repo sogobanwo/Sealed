@@ -3,8 +3,8 @@ import { href } from '../lib/router.ts';
 
 const COLS: { h: string; links: [string, string, boolean?][] }[] = [
   { h: 'Product', links: [['Seller app', href('/app')], ['Verify a receipt', href('/verify')], ['How it works', '#how'], ['Why post-quantum', '#pq']] },
-  { h: 'Developers', links: [['GitHub repo', 'https://github.com/', true], ['README & docs', 'https://github.com/', true], ['QoreChain docs', 'https://docs.qorechain.io', true], ['Get test QOR', 'https://build.qorechain.io', true]] },
-  { h: 'Hackathon', links: [['QoreChain Developer Fest', 'https://build.qorechain.io', true], ['Demo video', '#'], ['AI_USAGE.md', 'https://github.com/', true], ['Contact the team', 'mailto:hello@example.com']] },
+  { h: 'Developers', links: [['GitHub repo', 'https://github.com/sogobanwo/Sealed', true], ['README & docs', 'https://github.com/sogobanwo/Sealed/blob/main/README.md', true], ['QoreChain docs', 'https://docs.qorechain.io', true], ['Get test QOR', 'https://build.qorechain.io', true]] },
+  { h: 'Hackathon', links: [['QoreChain Developer Fest', 'https://build.qorechain.io', true], ['Demo video', 'https://youtu.be/x6M-0Dn7VL8', true], ['AI_USAGE.md', 'https://github.com/sogobanwo/Sealed/blob/main/AI_USAGE.md', true], ['Contact the team', 'mailto:sogobanwo@gmail.com']] },
 ];
 
 export function Footer() {
