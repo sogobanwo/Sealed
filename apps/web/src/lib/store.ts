@@ -28,7 +28,6 @@ export interface SavedReceipt {
   url: string;
   demo: boolean;
   height?: number;
-  shield?: string;
   createdAt: number;
 }
 

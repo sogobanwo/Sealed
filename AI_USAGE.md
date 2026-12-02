@@ -33,15 +33,15 @@ records what the AI did, what the human did, and how the output was checked.
 
 ## In-product AI
 
-"Type it like you'd say it" turns *"2 bags rice 45k each, 1 groundnut oil 8500"* into receipt lines. It runs a
-deterministic on-device parser by default. With `ANTHROPIC_API_KEY` set, the server asks Claude first and
-validates its JSON before using it. Either way the result is a **draft**: nothing is sealed until the seller has
-reviewed the lines and approved the transaction in QoreX.
+"Type it like you'd say it" turns *"2 bags rice 45k each, 1 groundnut oil 8500"* into receipt lines. It is a
+deterministic parser that runs on the seller's device (Sealed has no backend, so no API key is ever shipped). The
+result is a **draft**: nothing is sealed until the seller has reviewed the lines and approved the transaction in
+QoreX.
 
 ## Known limits of AI-written code here
 
-* The QoreX integration follows the published dApp-integration guide and is tested against a mock that follows
-  the same contract. The exact shape of the `pqc_hybrid_verify` event attributes is parsed defensively
-  (`status`/`result`/`verified`, plain or base64) because it could not be confirmed offline.
-* The React type check (`npm run typecheck`) needs `@types/react`, which was not available in the offline build
-  sandbox. It was type-checked against stand-in React types; run it once after `npm install`.
+* The SealedRegistry contract and the QoreX EVM integration follow QoreChain's EVM development, EVM precompiles
+  and QoreX dApp-integration docs. The contract is tested in Foundry with the PQC precompile mocked; the app is
+  tested against a mock EVM node and a mock QoreX provider. The live testnet RPC and the precompile's
+  four-value return were checked by hand, but a real deploy and seal through QoreX still need a run on testnet.
+* QoreChain does not document its EVM hardfork, so the contract is compiled for `paris` (no `PUSH0`).

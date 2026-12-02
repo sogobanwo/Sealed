@@ -1,4 +1,4 @@
-import { assertValidReceipt, buildVerifyUrl, fingerprint, formatReceiptNumber, memoFor, type ChainTx, type Receipt } from '@sealed/core';
+import { assertValidReceipt, buildVerifyUrl, fingerprint, formatReceiptNumber, receiptTotal, type ChainTx, type Receipt } from '@sealed/core';
 import { lookupTx, type SealResult } from '@sealed/chain';
 import { appBaseUrl } from './config.ts';
 import { getConfig } from './app.ts';
@@ -24,14 +24,14 @@ export function draftProblems(): string[] {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** Read the transaction back until the chain shows it (or give up quietly after ~45 s). */
+/** Read the seal back until the chain shows it (or give up quietly after ~45 s). */
 export async function waitForTx(hash: string, timeoutMs = 45_000): Promise<ChainTx | null> {
   const cfg = getConfig();
   const start = Date.now();
   let delay = 1200;
   while (Date.now() - start < timeoutMs) {
     try {
-      const tx = await lookupTx(cfg.network, hash, { apiBase: cfg.apiBase, useProxy: cfg.useProxy });
+      const tx = await lookupTx(cfg.network, hash);
       if (tx) return tx;
     } catch {
       /* node unreachable for a moment: keep trying */
@@ -50,7 +50,8 @@ export async function sealDraft(onProgress: (p: SealProgress) => void): Promise<
 
   onProgress({ step: 'connect' });
   let account = s0.account;
-  if (!account || account.kind !== s0.walletMode) account = await connectWallet(cfg);
+  // Accounts saved before the move to the EVM contract are bech32 (qor1…): connect again.
+  if (!account || account.kind !== s0.walletMode || !account.address.startsWith('0x')) account = await connectWallet(cfg);
   const wallet = await getWallet(cfg);
 
   const s = getState();
@@ -69,7 +70,7 @@ export async function sealDraft(onProgress: (p: SealProgress) => void): Promise<
   const fp = await fingerprint(receipt);
 
   onProgress({ step: 'approve' });
-  const result = await wallet.seal({ address: account.address }, memoFor(receipt, fp));
+  const result = await wallet.seal({ address: account.address }, { fingerprint: fp, total: receiptTotal(receipt) });
 
   onProgress({ step: 'broadcast', result });
   const saved: SavedReceipt = {
@@ -79,7 +80,6 @@ export async function sealDraft(onProgress: (p: SealProgress) => void): Promise<
     url: buildVerifyUrl(appBaseUrl(cfg), receipt, result.txHash),
     demo: wallet.kind === 'demo',
     height: result.height,
-    shield: result.shield,
     createdAt: Date.now(),
   };
   // Save straight away: the seal is already broadcast, even if confirmation is slow.

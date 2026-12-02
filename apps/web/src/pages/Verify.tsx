@@ -18,13 +18,6 @@ type Phase =
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function report(txHash: string, status: string) {
-  const cfg = getConfig();
-  try {
-    await fetch(`${cfg.apiBase}/api/checks`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ txHash, status }) });
-  } catch { /* no server */ }
-}
-
 function Check({ state, children, tone = 'ok' }: { state: CheckState; children: ReactNode; tone?: 'ok' | 'pq' }) {
   const ok = state === 'pass';
   const bg = ok ? (tone === 'pq' ? 'var(--pq-soft)' : 'var(--primary-soft)') : state === 'fail' ? 'var(--red-soft)' : 'var(--amber-soft)';
@@ -50,7 +43,7 @@ const COPY: Record<VerifyResult['status'], { tone: 'ok' | 'bad' | 'wait'; title:
   verified: { tone: 'ok', title: 'Verified receipt', sub: (l) => `Issued by ${l.receipt.s} on ${formatWhen(l.receipt.t)}. Nothing has been changed since the seller sealed it.` },
   tampered: { tone: 'bad', title: "Don't trust this receipt", sub: (l, res) => (res.signedTotal !== undefined && res.signedTotal !== res.shownTotal ? `Someone changed the amount after ${l.receipt.s} sealed it.` : `Someone changed this receipt after ${l.receipt.s} sealed it.`) },
   wrong_signer: { tone: 'bad', title: "Don't trust this receipt", sub: (l) => `It was not sealed by the wallet that ${l.receipt.s} claims to use.` },
-  not_hybrid: { tone: 'wait', title: 'Partly verified', sub: () => 'The receipt matches its seal, but the post-quantum signature could not be confirmed on QoreChain.' },
+  not_hybrid: { tone: 'wait', title: 'Partly verified', sub: () => "The receipt matches its seal, but the seller's post-quantum key could not be confirmed on QoreChain." },
   not_found: { tone: 'bad', title: "Don't trust this receipt", sub: () => 'There is no matching seal on QoreChain. Ask the seller to send the receipt again.' },
   failed_tx: { tone: 'bad', title: "Don't trust this receipt", sub: () => 'The seal transaction was rejected by QoreChain, so this receipt was never sealed.' },
 };
@@ -73,7 +66,7 @@ export function VerifyPage({ payload }: { payload: string }) {
       for (let tries = 0; tries < 6 && alive; tries++) {
         let tx: ChainTx | null;
         try {
-          tx = await lookupTx(cfg.network, link.txHash, { apiBase: cfg.apiBase, useProxy: cfg.useProxy });
+          tx = await lookupTx(cfg.network, link.txHash);
         } catch (e) {
           if (!alive) return;
           setPhase({ kind: 'offline', link, message: e instanceof TxLookupError ? e.message : 'Could not reach QoreChain.' });
@@ -86,7 +79,6 @@ export function VerifyPage({ payload }: { payload: string }) {
           // Phones only allow vibration after the user has touched the page.
           const canBuzz = 'vibrate' in navigator && (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation?.hasBeenActive;
           if (canBuzz) navigator.vibrate(result.status === 'verified' ? 30 : result.status === 'tampered' ? [30, 60, 30] : 0);
-          void report(link.txHash, result.status);
           return;
         }
         setPhase({ kind: 'pending', link, tries: tries + 1 });
@@ -104,7 +96,7 @@ export function VerifyPage({ payload }: { payload: string }) {
           <div className="col" style={{ alignItems: 'center', gap: 12, textAlign: 'center', paddingTop: 10 }}>
             <span className="vicon" style={{ background: '#F5B83D' }}><svg className="spin" width="40" height="40" viewBox="0 0 22 22" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="8.5" stroke="#3B2A06" strokeOpacity=".3" strokeWidth="2.5" /><path d="M11 2.5a8.5 8.5 0 018.5 8.5" stroke="#3B2A06" strokeWidth="2.5" strokeLinecap="round" /></svg></span>
             <h1 style={{ margin: 0, fontSize: 28, fontWeight: 800, letterSpacing: '-0.03em' }}>Checking QoreChain…</h1>
-            <p style={{ margin: 0, color: '#F3E1B6', fontSize: 15 }}>{phase.kind === 'pending' ? 'This receipt was sealed moments ago. Still confirming, retrying…' : 'Reading the seal and both signatures.'}</p>
+            <p style={{ margin: 0, color: '#F3E1B6', fontSize: 15 }}>{phase.kind === 'pending' ? 'This receipt was sealed moments ago. Still confirming, retrying…' : 'Reading the seal from the Sealed contract.'}</p>
           </div>
         </section>
         <div className="vbody">
@@ -164,9 +156,9 @@ export function VerifyPage({ payload }: { payload: string }) {
         )}
         {result.status === 'verified' && <ReceiptCard r={link.receipt} stamp="VERIFIED" className="a-up d2" />}
         <ul className="checks a-up d4">
-          <Check state={result.checks.onChain}>The seal exists on QoreChain</Check>
-          <Check state={result.checks.signer}>Signed by the seller's wallet <span className="mono muted" style={{ fontSize: 12, marginLeft: 6 }}>{shortHash(link.receipt.a, 7, 4)}</span></Check>
-          <Check state={result.checks.pqc} tone="pq">Post-quantum signature valid <b style={{ fontSize: 12, color: 'var(--pq-ink)', marginLeft: 6 }}>ML-DSA-87</b></Check>
+          <Check state={result.checks.onChain}>The seal is recorded in the Sealed contract on QoreChain</Check>
+          <Check state={result.checks.signer}>Sealed by the seller's wallet <span className="mono muted" style={{ fontSize: 12, marginLeft: 6 }}>{shortHash(link.receipt.a, 7, 4)}</span></Check>
+          <Check state={result.checks.pqc} tone="pq">Seller holds a post-quantum key <b style={{ fontSize: 12, color: 'var(--pq-ink)', marginLeft: 6 }}>ML-DSA-87</b></Check>
           <Check state={result.checks.contents}>Items and amount unchanged</Check>
         </ul>
         {demo && <p className="notice notice-warn" style={{ margin: 0 }}><Icon name="info" size={18} color="var(--amber-icon)" />Demo receipt: it was sealed in Sealed's demo mode, not on QoreChain.</p>}

@@ -1,20 +1,20 @@
-import { parseMemo } from './link.ts';
 import { fingerprint, receiptTotal, type Receipt } from './receipt.ts';
 
-/** A transaction as the verify page needs it, whatever node or adapter supplied it. */
+/** A seal transaction as the verify page needs it, whatever node or adapter supplied it. */
 export interface ChainTx {
   hash: string;
   /** 0 means the chain accepted it */
   code: number;
   height?: number;
-  memo: string;
-  /** bech32 address that signed (the MsgSend sender) */
+  /** what the SealedRegistry recorded: receipt fingerprint and total in kobo */
+  seal: { fp: string; total: number } | null;
+  /** 0x address the registry recorded as the seller */
   signer: string;
-  /** did the chain confirm both the classical and the ML-DSA-87 signature? */
+  /** did the seller's account have an ML-DSA-87 key registered on QoreChain? */
   pqc: 'verified' | 'failed' | 'unknown';
   /** ISO time from the block, when known */
   time?: string;
-  /** where this record came from, e.g. the REST host or "demo" */
+  /** where this record came from, e.g. the RPC host or "demo" */
   source: string;
 }
 
@@ -32,7 +32,7 @@ export interface VerifyResult {
   status: VerifyStatus;
   fingerprint: string;
   shownTotal: number;
-  /** the total the seller sealed, read from the chain memo */
+  /** the total the seller sealed, read from the Sealed contract */
   signedTotal?: number;
   checks: {
     onChain: CheckState;
@@ -54,12 +54,11 @@ export async function verifyReceipt(receipt: Receipt, tx: ChainTx | null): Promi
     return { ...base, status: 'failed_tx', checks: { onChain: 'fail', signer: 'unknown', pqc: 'unknown', contents: 'unknown' } };
   }
 
-  const memo = parseMemo(tx.memo);
-  const contents: CheckState = memo && memo.fp === fp ? 'pass' : 'fail';
-  const signer: CheckState = tx.signer === receipt.a ? 'pass' : 'fail';
+  const contents: CheckState = tx.seal?.fp === fp ? 'pass' : 'fail';
+  const signer: CheckState = tx.signer.toLowerCase() === receipt.a.toLowerCase() ? 'pass' : 'fail';
   const pqc: CheckState = tx.pqc === 'verified' ? 'pass' : tx.pqc === 'failed' ? 'fail' : 'unknown';
   const checks = { onChain: 'pass' as CheckState, signer, pqc, contents };
-  const signedTotal = memo?.total;
+  const signedTotal = tx.seal?.total;
 
   // Order matters: an edited copy is the headline even if other checks also fail.
   let status: VerifyStatus;

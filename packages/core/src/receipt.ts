@@ -22,7 +22,7 @@ export interface Receipt {
   id: string;
   /** shop name */
   s: string;
-  /** seller wallet address (qor1…) that signs the seal */
+  /** seller's 0x wallet address that sends the seal to the SealedRegistry contract */
   a: string;
   /** buyer name (optional) */
   b?: string;
@@ -59,7 +59,7 @@ export function assertValidReceipt(r: unknown): asserts r is Receipt {
   if (x.v !== 1) fail('unsupported version');
   if (typeof x.id !== 'string' || !x.id) fail('missing receipt number');
   if (typeof x.s !== 'string' || !x.s.trim()) fail('missing shop name');
-  if (typeof x.a !== 'string' || !/^[a-z0-9]+1[0-9a-z]{6,}$/.test(x.a)) fail('missing seller address');
+  if (typeof x.a !== 'string' || !/^0x[0-9a-f]{40}$/.test(x.a)) fail('missing seller address');
   if (x.b !== undefined && typeof x.b !== 'string') fail('bad buyer');
   if (!Array.isArray(x.items) || x.items.length === 0) fail('no items');
   if ((x.items as unknown[]).length > 50) fail('too many items');

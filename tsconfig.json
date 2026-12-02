@@ -18,5 +18,5 @@
       "@sealed/qr": ["./packages/qr/src/index.ts"]
     }
   },
-  "include": ["packages/*/src", "packages/*/test", "apps/web/src", "apps/server/src", "apps/server/test"]
+  "include": ["packages/*/src", "packages/*/test", "apps/web/src"]
 }

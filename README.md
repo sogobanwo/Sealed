@@ -1,10 +1,11 @@
 # sealed.
 
-**Receipts nobody can fake.** Sealed lets a market seller seal every sale on QoreChain with a hybrid
-**ECDSA + ML-DSA-87** (post-quantum) signature. The buyer scans the QR with any phone camera, with no app and no
-wallet, and sees at once whether the receipt is real or exactly what was changed.
+**Receipts nobody can fake.** Sealed lets a market seller seal every sale in a smart contract on QoreChain, from
+a wallet that holds a post-quantum **ML-DSA-87** key. The buyer scans the QR with any phone camera, with no app and
+no wallet, and sees at once whether the receipt is real or exactly what was changed.
 
-Built for the **QoreChain Developer Fest, Quantum Pass** category.
+Built for the **QoreChain Developer Fest, Quantum Pass** category. No backend: the app is a static site that talks
+straight to the chain.
 
 > A sealed receipt proves *the seller issued this exact receipt and nobody changed it*. It is **not** a bank
 > alert: sellers confirm the money in their bank app before sealing. The app says this on every verified screen.
@@ -14,25 +15,35 @@ Built for the **QoreChain Developer Fest, Quantum Pass** category.
 ## How it works
 
 ```
-Seller (QoreX)                              QoreChain testnet (qorechain-diana)              Buyer (any phone)
-──────────────                              ───────────────────────────────────              ─────────────────
-1. Build receipt  ─► canonical JSON ─► SHA-256 fingerprint
-2. QoreX signAndBroadcast: MsgSend to self (1000 uqor)
-   memo = "SEALED1 <fingerprint> <total kobo>"  ─────►  tx signed twice:
-                                                        secp256k1 + ML-DSA-87  ─► pqc_hybrid_verify = verified
-3. QR = https://<app>/#/v/<receipt base64url>.<txHash>  ─────────────────────────────────►  4. scan
-                                                        GET /cosmos/tx/v1beta1/txs/<hash> ◄── 5. read tx
+Seller (QoreX)                         QoreChain testnet (diana, EVM chain 9800)            Buyer (any phone)
+──────────────                         ─────────────────────────────────────────            ─────────────────
+1. Build receipt ─► canonical JSON ─► SHA-256 fingerprint
+2. QoreX eth_sendTransaction:
+   SealedRegistry.seal(fingerprint, total)  ─────►  chain admits it only if the seller has
+                                                    an ML-DSA-87 key + open PQC window;
+                                                    contract checks the key (0x…0a02) and
+                                                    emits Sealed(fp, seller, total)
+3. QR = https://<app>/#/v/<receipt base64url>.<txHash>  ──────────────────────────────────►  4. scan
+                                                    eth_getTransactionReceipt(txHash)  ◄──  5. read the Sealed event
                                                                                             6. recompute fingerprint,
-                                                                                               compare memo, signer,
-                                                                                               pqc status → ✅ / ❌
+                                                                                               compare with the event,
+                                                                                               seller, PQC → ✅ / ❌
 ```
 
+* **The contract:** [`contracts/src/SealedRegistry.sol`](contracts/src/SealedRegistry.sol). `seal(bytes32 fingerprint,
+  uint64 total)` stores the seal under the sender's address and emits `Sealed`. With `requirePqc` on (the default
+  for testnet), it refuses sellers without an ML-DSA-87 key registered on QoreChain, read from the PQC key-status
+  precompile at `0x…0a02`. Seals are keyed by seller, so nobody can block another seller's fingerprint.
 * **Privacy:** only the fingerprint and the total go on chain. Items and names travel in the URL *fragment*
   (`#…`), which browsers never send to any server.
-* **Tamper detection:** change one digit and the fingerprint no longer matches the memo. Because the sealed total
-  is in the memo, the buyer is shown *"Shown on this copy ₦994,800 · Seller sealed ₦99,800"*.
-* **Post-quantum:** QoreX signs every native transfer with a classical key **and** ML-DSA-87 (FIPS 204).
-  Verification requires the chain's `pqc_hybrid_verify` event to report `verified`.
+* **Tamper detection:** change one digit and the fingerprint no longer matches the `Sealed` event. Because the
+  sealed total is in the event, the buyer is shown *"Shown on this copy ₦994,800 · Seller sealed ₦99,800"*.
+* **Post-quantum:** QoreChain only admits an EVM transaction from an account with a registered ML-DSA-87 key and an
+  authorisation window that QoreX opens with a hybrid (secp256k1 + ML-DSA-87) native transaction. The contract checks
+  the key again, so every seal comes from a post-quantum account. The EVM transaction itself is signed classically
+  (secp256k1), as QoreX documents.
+* **Only the real contract counts:** the verifier reads the `Sealed` event only from the configured registry
+  address, so a look-alike event from another contract is ignored.
 * **Why not put the signature in the QR?** An ML-DSA-87 signature is 4,627 bytes; a QR code tops out at 2,331
   bytes at error-correction level M. The chain holds the proof; the QR holds a ~500-character link.
 
@@ -40,90 +51,112 @@ Seller (QoreX)                              QoreChain testnet (qorechain-diana) 
 
 | Path | What it is |
 |---|---|
-| `packages/core` | Receipt model, canonical JSON + SHA-256 fingerprint, memo format, share-link codec, verifier, "type it like you'd say it" sale parser. Zero dependencies. |
-| `packages/chain` | QoreX adapter (`window.qorex.native`: `enable`, `getKey`, `signAndBroadcast`), hand-written `MsgSend` protobuf encoder, Cosmos REST reader, demo-mode ledger. |
+| `contracts` | `SealedRegistry.sol` (Foundry), its tests, and `export.mjs`, which writes the bytecode and selectors the app needs into `packages/chain/src/registry.generated.ts`. |
+| `packages/core` | Receipt model, canonical JSON + SHA-256 fingerprint, share-link codec, verifier, "type it like you'd say it" sale parser. Zero dependencies. |
+| `packages/chain` | QoreX EVM provider (EIP-6963), hand-written ABI encoding for `seal`, JSON-RPC reader for the `Sealed` event, demo mode. |
 | `packages/qr` | QR code generator (byte mode, v1–40), so the app needs no QR library. Checked against OpenCV's decoders. |
-| `apps/web` | React 19 app bundled with esbuild: landing page, seller checkout, sealing flow, sealed receipt + QR, receipt history, buyer verify page, scanner, settings, dark mode, motion. |
-| `apps/server` | Zero-dependency Node server: serves the app, `/config.js`, a read-only QoreChain REST proxy, the demo ledger, buyer-check counts, the AI sale parser, launch sign-ups. |
-| `e2e` | Playwright end-to-end test with a mock QoreChain node and a mock QoreX wallet. |
+| `apps/web` | React 19 app bundled with esbuild, deployed as static files: landing page, seller checkout, sealing flow, sealed receipt + QR, receipt history, buyer verify page, scanner, settings, contract deploy page, dark mode, motion. |
+| `e2e` | Playwright end-to-end test with a mock QoreChain EVM node and a mock QoreX wallet. |
 
 ## Run it
 
-Requires **Node 22.6+** (the server and tests run TypeScript directly with `--experimental-strip-types`).
+Requires **Node 22.6+**. Foundry (`forge`, `cast`) is only needed to change the contract.
 
 ```bash
 npm install
-npm run build          # bundle the web app into apps/web/dist
-npm start              # http://localhost:8787
+npm run dev            # http://localhost:5173, rebuilds on save
 ```
 
-Development, with rebuild on save and server restart:
+### Deploy the contract (once)
+
+QoreChain refuses EVM transactions from accounts without a post-quantum key and an open authorisation window, so a
+plain private-key script cannot deploy. Deploy from the app instead, through QoreX:
+
+1. Install **QoreX** (browser extension, or the QoreX mobile app's browser).
+2. Switch QoreX to testnet: *app → Settings → "Use testnet (developers)"*, or *extension → Developer mode → "Switch to testnet (diana)"*.
+3. Use an account **imported from MetaMask** (EVM accounts; coin type 60) and set up its **ML-DSA** key in QoreX.
+4. Get free test QOR from the faucet linked at [build.qorechain.io](https://build.qorechain.io).
+5. Open the app at **`#/deploy`** (or *Settings → Network → Deploy contract*) and press **Deploy with QoreX**.
+6. Copy the `config.js` snippet it shows into `apps/web/public/config.js` (or straight into `dist/config.js` on your host):
+
+```js
+window.__SEALED__ = { network: { registry: '0x…your contract…' } };
+```
+
+Every seller and buyer then uses that one contract.
+
+### Host it (no backend)
 
 ```bash
-npm run dev
+npm run build          # writes apps/web/dist
 ```
 
-### Seal a real receipt on QoreChain testnet
+Upload `apps/web/dist` to any static host (Vercel, Netlify, GitHub Pages, Cloudflare Pages, S3). The app reads
+QoreChain through the public RPC `https://evm-testnet.qore.host`, which allows browser requests. QR links use the
+page's own address; set `publicUrl` in `config.js` if receipts should point somewhere else.
 
-1. Install **QoreX** (browser extension, or open the app inside the QoreX mobile app's browser).
-2. Switch QoreX to testnet: *app → Settings → "Use testnet (developers)"*, or *extension → Developer mode → "Switch to testnet (diana)"*.
-3. Get free test QOR from the faucet linked at [build.qorechain.io](https://build.qorechain.io).
-4. Open the app → **New sale** → add items → **Seal receipt** → approve in QoreX.
-5. Scan the QR with a phone. For phones to reach your laptop, set `PUBLIC_URL` to an address they can open
-   (deploy, or use a tunnel such as `ngrok http 8787` and set `PUBLIC_URL` to the https URL).
+### Seal a receipt
 
-No wallet yet? **Settings → Wallet → Demo mode** seals into Sealed's own demo ledger instead of the chain. Demo
-receipts carry `DEMO` transaction ids and are labelled "Demo" on every screen.
+Open the app → **New sale** → add items → **Seal receipt** → approve in QoreX → scan the QR with a phone.
 
-### Configuration
+No wallet yet? **Settings → Wallet → Demo mode** seals without touching the chain. A demo receipt's id carries its
+own seal (`DEMO-<fingerprint>-<total>-<address>`), so it can be checked on another phone with no server; every
+screen labels it "Demo".
 
-Environment variables for `npm start` (see `.env.example`):
+### Configuration (`config.js`)
 
-| Variable | Default | |
+| Key | Default | |
 |---|---|---|
-| `PORT` | `8787` | |
-| `PUBLIC_URL` | this page's address | Base URL written into QR links |
-| `QORE_CHAIN_ID` | `qorechain-diana` | `qorechain-vladi` for mainnet |
-| `QORE_REST` | `https://api-testnet.qore.host` | Cosmos REST endpoint used to read seals back |
-| `QORE_EXPLORER` | `https://explore.qore.network` | "View on explorer" links |
-| `ANTHROPIC_API_KEY` | empty | Enables Claude for the sale parser; without it the built-in parser runs |
-| `SEALED_AI_MODEL` | `claude-haiku-5-5` | |
+| `network.registry` | empty | SealedRegistry address. Required for sealing with QoreX |
+| `network.rpc` | `https://evm-testnet.qore.host` | EVM JSON-RPC used to read seals back |
+| `network.evmChainId` | `9800` | QoreX must be on this chain (`9801` is mainnet) |
+| `network.chainId` | `qorechain-diana` | Network name written into each receipt |
+| `network.explorer` | `https://explore.qore.network` | "View on explorer" links |
+| `publicUrl` | this page's address | Base URL written into QR links |
 
-The seller can also change the chain id and REST endpoint in **Settings → Network**.
-Static hosting works too: deploy `apps/web/dist` and edit `dist/config.js` (no proxy, demo ledger stays per-browser).
+The seller can also change the contract and RPC in **Settings → Network**.
+
+### Changing the contract
+
+```bash
+npm run contract:test   # forge test
+npm run contract:build  # recompile and regenerate packages/chain/src/registry.generated.ts
+```
+
+Then deploy the new version from `#/deploy`.
 
 ## Tests
 
 ```bash
-npm test               # 28 unit tests: core, chain, QR, server
+npm run contract:test  # 7 Foundry tests for SealedRegistry (PQC precompile mocked)
+npm test               # unit tests: core, chain (ABI checked against cast), QR
 npm run test:e2e       # full browser flow (first time: npx playwright install chromium)
 npm run test:qr        # decode every QR version 1–30 with OpenCV (pip install opencv-contrib-python numpy)
 npm run typecheck
-npm run check          # all of the above except test:qr
+npm run check          # typecheck, unit, build, e2e
 ```
 
-The end-to-end test seals a receipt through a mock QoreX wallet. It checks the `MsgSend` bytes and the `SEALED1`
-memo, opens the QR link on a phone-sized browser and expects **Verified**. It then forges a higher amount and
-expects **Don't trust** with both totals shown, and also covers unknown transactions, broken links, wallet
-rejection, demo mode across two browsers, receipt history with check counts, dark mode and the phone layout.
+The end-to-end test serves the built static app with no backend, against a mock QoreChain EVM node and a mock
+QoreX wallet announced over EIP-6963. It deploys the contract from the deploy page, seals a receipt and checks the
+`seal(bytes32,uint64)` calldata, opens the QR link on a phone-sized browser and expects **Verified**. It then
+forges a higher amount and expects **Don't trust** with both totals shown, and also covers unknown transactions,
+broken links, wallet rejection, demo mode across two browsers, receipt history, dark mode and the phone layout.
 Screenshots land in `e2e/artifacts/`.
 
 ## Fest submission checklist
 
-- [x] Built with the QoreX wallet and QoreChain testnet; every seal is one hybrid-signed transaction
+- [x] SealedRegistry contract with tests; every seal comes from an account with an ML-DSA-87 key
 - [x] Public repo, MIT licence, README, AI_USAGE.md
+- [ ] Deploy SealedRegistry on testnet and put its address here and in `config.js`
 - [ ] Record the ≤3-minute video: seal → scan → green; edit the amount → red
 - [ ] List the testnet address(es) used and one sealed tx hash here
 - [ ] Update the GitHub links in `apps/web/src/components/Footer.tsx`
-
-Note: QoreChain's own scaffold is `create-qorechain-dapp`. If the Fest's checks need that template's markers,
-generate a project with it and move `apps/web/src` and `packages/*` into it; the code uses no framework-specific APIs.
 
 ## Credits
 
 * Photos: Pexels contributors (Pexels licence).
 * Fonts: Plus Jakarta Sans, Geist Mono (SIL Open Font License), loaded from Google Fonts.
 * QR algorithm follows Project Nayuki's public reference design (MIT).
-* QoreX API as documented at docs.qorechain.io/qorex/dapp-integration.
+* QoreX and QoreChain EVM APIs as documented at docs.qorechain.io (QoreX dApp integration, EVM development, EVM precompiles).
 
 MIT © 2026 Sealed contributors

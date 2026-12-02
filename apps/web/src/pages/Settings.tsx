@@ -1,13 +1,14 @@
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { formatNaira, parseNaira, shortHash } from '@sealed/core';
-import { TESTNET } from '@sealed/chain';
+import { isAddress } from '@sealed/chain';
 import { Icon } from '../components/icons.tsx';
 import { ProductArt, photoToDataUrl } from '../components/ProductArt.tsx';
 import { AppShell, MobileHead } from '../components/shell.tsx';
 import { toast } from '../components/toast.tsx';
 import { getConfig, reloadConfig } from '../lib/app.ts';
 import { clearNetworkOverride, saveNetworkOverride } from '../lib/config.ts';
+import { href } from '../lib/router.ts';
 import { DEFAULT_PRODUCTS, perLabel, setState, useStore, type ProductKind } from '../lib/store.ts';
 import { connectWallet, disconnectWallet } from '../lib/wallet.ts';
 
@@ -30,8 +31,8 @@ export function SettingsPage() {
   const products = useStore((s) => s.products);
   const theme = useStore((s) => s.theme);
   const cfg = getConfig();
-  const [rest, setRest] = useState(cfg.network.rest);
-  const [chainId, setChainId] = useState(cfg.network.chainId);
+  const [rpc, setRpc] = useState(cfg.network.rpc);
+  const [registry, setRegistry] = useState(cfg.network.registry);
   const [busy, setBusy] = useState(false);
   const [np, setNp] = useState({ name: '', unit: '', per: '', price: '', kind: 'bag' as ProductKind, category: 'Provisions' });
 
@@ -59,7 +60,7 @@ export function SettingsPage() {
           </div>
         </Section>
 
-        <Section title="Wallet" sub="QoreX signs each seal with ECDSA and ML-DSA-87. Demo mode lets you try Sealed without a wallet; demo receipts are clearly labelled and never touch QoreChain.">
+        <Section title="Wallet" sub="QoreX sends each seal to the Sealed contract. QoreChain only accepts it from accounts with an ML-DSA-87 post-quantum key. Demo mode lets you try Sealed without a wallet; demo receipts are clearly labelled and never touch QoreChain.">
           <div className="seg" role="group" aria-label="Wallet mode" style={{ gridTemplateColumns: 'repeat(2, minmax(0,1fr))' }}>
             <button type="button" aria-pressed={mode === 'qorex'} onClick={() => { setState({ walletMode: 'qorex' }); disconnectWallet(); }}>QoreX wallet</button>
             <button type="button" aria-pressed={mode === 'demo'} onClick={() => { setState({ walletMode: 'demo' }); disconnectWallet(); }}>Demo mode</button>
@@ -72,19 +73,24 @@ export function SettingsPage() {
               <button type="button" className="btn btn-primary btn-sm" onClick={connect} disabled={busy}><Icon name="wallet" size={16} color="#FFFFFF" />{busy ? 'Connecting…' : mode === 'demo' ? 'Use demo wallet' : 'Connect QoreX'}</button>
             )}
           </div>
-          {mode === 'qorex' && <p className="notice notice-info" style={{ margin: 0 }}><Icon name="info" size={18} color="var(--pq-ink)" />In QoreX, switch to testnet (diana): app → Settings → "Use testnet (developers)"; extension → Developer mode → "Switch to testnet (diana)". Get test QOR from the faucet.</p>}
+          {mode === 'qorex' && <p className="notice notice-info" style={{ margin: 0 }}><Icon name="info" size={18} color="var(--pq-ink)" />In QoreX, switch to testnet (diana): app → Settings → "Use testnet (developers)"; extension → Developer mode → "Switch to testnet (diana)". Use an account imported from MetaMask (EVM) with an ML-DSA key, and get test QOR from the faucet.</p>}
         </Section>
 
-        <Section title="Network" sub="Where receipts are sealed and read back.">
+        <Section title="Network" sub={`Receipts are sealed in the Sealed contract on QoreChain ${cfg.network.chainId} (EVM chain ${cfg.network.evmChainId}) and read back from its RPC.`}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12 }}>
-            <label className="field"><span className="label">Chain id</span><input className="input mono" value={chainId} onChange={(e) => setChainId(e.target.value)} /></label>
-            <label className="field"><span className="label">REST endpoint</span><input className="input mono" value={rest} onChange={(e) => setRest(e.target.value)} /></label>
+            <label className="field"><span className="label">Sealed contract</span><input className="input mono" placeholder="0x… (not deployed yet)" value={registry} onChange={(e) => setRegistry(e.target.value)} /></label>
+            <label className="field"><span className="label">EVM RPC</span><input className="input mono" value={rpc} onChange={(e) => setRpc(e.target.value)} /></label>
           </div>
           <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
-            <button type="button" className="btn btn-ink btn-sm" onClick={() => { saveNetworkOverride({ chainId: chainId.trim(), rest: rest.trim() }); reloadConfig(); disconnectWallet(); toast('Network saved'); }}>Save network</button>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => { clearNetworkOverride(); reloadConfig(); setRest(TESTNET.rest); setChainId(TESTNET.chainId); toast('Back to QoreChain testnet'); }}>Reset to testnet</button>
+            <button type="button" className="btn btn-ink btn-sm" onClick={() => {
+              const r = registry.trim().toLowerCase();
+              if (r && !isAddress(r)) { toast('The contract must be a 0x address'); return; }
+              saveNetworkOverride({ registry: r, rpc: rpc.trim() }); reloadConfig(); disconnectWallet(); toast('Network saved');
+            }}>Save network</button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => { clearNetworkOverride(); const n = reloadConfig().network; setRpc(n.rpc); setRegistry(n.registry); toast('Back to the default network'); }}>Reset</button>
+            <a className="btn btn-soft btn-sm" href={href('/deploy')}>Deploy contract</a>
           </div>
-          <span className="muted" style={{ fontSize: 13 }}>Reading through the Sealed server: {cfg.useProxy ? 'on' : 'off'} · AI sale reader: {cfg.aiParser ? 'server' : 'on this device'}</span>
+          {!isAddress(cfg.network.registry) && <p className="notice notice-warn" style={{ margin: 0 }}><Icon name="warn" size={18} color="var(--amber-icon)" />No Sealed contract is set yet. Deploy it once, or paste its address, before sealing with QoreX.</p>}
         </Section>
 
         <Section title="Appearance">

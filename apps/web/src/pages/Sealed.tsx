@@ -22,7 +22,7 @@ export function SealedPage({ id }: { id: string }) {
     let alive = true;
     const tick = async () => {
       try {
-        const t = await lookupTx(cfg.network, saved.txHash, { apiBase: cfg.apiBase, useProxy: cfg.useProxy });
+        const t = await lookupTx(cfg.network, saved.txHash);
         if (alive) setTx(t);
         if (!t && alive) setTimeout(tick, 4000);
       } catch {
@@ -94,7 +94,8 @@ export function SealedPage({ id }: { id: string }) {
             <div className="r"><span className="muted">Signed by</span><span className="mono" style={{ fontSize: 13 }}>{shortHash(r.a, 8, 4)}</span></div>
             <div className="r"><span className="muted">Block</span><span className="mono" style={{ fontSize: 13 }}>{(tx?.height ?? saved.height)?.toLocaleString('en-NG') ?? '—'}</span></div>
             <div className="r"><span className="muted">Fingerprint</span><span className="mono" style={{ fontSize: 13 }}>{shortHash(saved.fingerprint, 8, 4)}</span></div>
-            <div className="r"><span style={{ color: 'var(--pq-ink)', fontWeight: 600 }}>ML-DSA-87 signature</span><span className="mono" style={{ fontSize: 13, color: tx?.pqc === 'verified' ? 'var(--primary-ink)' : 'var(--muted)' }}>{tx?.pqc === 'verified' ? 'verified ✓' : tx?.pqc === 'failed' ? 'failed' : saved.shield === 'shielded' ? 'shielded by QoreX' : 'pending'}</span></div>
+            <div className="r"><span className="muted">Contract</span><span className="mono" style={{ fontSize: 13 }}>{saved.demo ? 'demo' : shortHash(cfg.network.registry, 8, 4)}</span></div>
+            <div className="r"><span style={{ color: 'var(--pq-ink)', fontWeight: 600 }}>ML-DSA-87 key</span><span className="mono" style={{ fontSize: 13, color: tx?.pqc === 'verified' ? 'var(--primary-ink)' : 'var(--muted)' }}>{tx?.pqc === 'verified' ? 'on file ✓' : tx?.pqc === 'failed' ? 'missing' : 'pending'}</span></div>
             {!saved.demo && <a href={explorerTxUrl(cfg.network, saved.txHash)} target="_blank" rel="noreferrer" style={{ fontSize: 14, fontWeight: 700 }}>View on QoreChain explorer ↗</a>}
           </div>
         </section>

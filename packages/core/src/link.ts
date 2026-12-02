@@ -1,32 +1,4 @@
-import { assertValidReceipt, canonicalJson, receiptTotal, type Receipt } from './receipt.ts';
-
-/**
- * What goes on chain: a memo carrying the receipt fingerprint and its total.
- * The total is on chain so a buyer holding an edited copy can be shown the
- * amount the seller really signed. Items and names never go on chain.
- *
- *   SEALED1 <64 hex fingerprint> <total in kobo>
- */
-export const MEMO_PREFIX = 'SEALED1';
-
-export function buildMemo(fp: string, totalKobo: number): string {
-  if (!/^[0-9a-f]{64}$/.test(fp)) throw new Error('fingerprint must be 64 hex chars');
-  return `${MEMO_PREFIX} ${fp} ${totalKobo}`;
-}
-
-export function memoFor(r: Receipt, fp: string): string {
-  return buildMemo(fp, receiptTotal(r));
-}
-
-export interface SealMemo {
-  fp: string;
-  total: number;
-}
-
-export function parseMemo(memo: string | undefined | null): SealMemo | null {
-  const m = (memo ?? '').trim().match(/^SEALED1 ([0-9a-f]{64}) (\d{1,15})$/);
-  return m ? { fp: m[1], total: Number(m[2]) } : null;
-}
+import { assertValidReceipt, canonicalJson, type Receipt } from './receipt.ts';
 
 function b64urlEncode(bytes: Uint8Array): string {
   let bin = '';

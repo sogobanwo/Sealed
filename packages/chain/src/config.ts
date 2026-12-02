@@ -1,33 +1,35 @@
 export interface NetworkConfig {
-  /** QoreChain native chain id. Testnet is "qorechain-diana", mainnet "qorechain-vladi". */
+  /** QoreChain network name. Testnet is "qorechain-diana", mainnet "qorechain-vladi". */
   chainId: string;
-  /** Cosmos REST (LCD) base URL used to read transactions back. */
-  rest: string;
+  /** EVM chain id QoreX must be on: 9800 testnet, 9801 mainnet. */
+  evmChainId: number;
+  /** EVM JSON-RPC endpoint used to read seals back. Must allow browser (CORS) requests. */
+  rpc: string;
+  /** Address of the deployed SealedRegistry contract. Empty until it is deployed (see #/deploy). */
+  registry: string;
   /** Block explorer base URL, for "View on explorer" links. */
   explorer: string;
-  /** Base denom. */
-  denom: string;
-  /** Amount sent to yourself to carry the seal, in base units (uqor). */
-  sealAmount: string;
-  /** Gas limit passed to QoreX (100,000 to 5,000,000). */
-  gasLimit: number;
 }
 
 export const TESTNET: NetworkConfig = {
   chainId: 'qorechain-diana',
-  rest: 'https://api-testnet.qore.host',
+  evmChainId: 9800,
+  rpc: 'https://evm-testnet.qore.host',
+  registry: '',
   explorer: 'https://explore.qore.network',
-  denom: 'uqor',
-  sealAmount: '1000',
-  gasLimit: 200_000,
 };
 
 export const MAINNET: NetworkConfig = {
   ...TESTNET,
   chainId: 'qorechain-vladi',
-  rest: 'https://api.qore.host',
+  evmChainId: 9801,
+  rpc: 'https://evm.qore.host',
 };
 
 export function explorerTxUrl(cfg: NetworkConfig, hash: string): string {
   return `${cfg.explorer.replace(/\/$/, '')}/tx/${hash}`;
+}
+
+export function isAddress(s: string): boolean {
+  return /^0x[0-9a-fA-F]{40}$/.test(s);
 }

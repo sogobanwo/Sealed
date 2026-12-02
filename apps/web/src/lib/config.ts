@@ -1,20 +1,15 @@
 import { TESTNET, type NetworkConfig } from '@sealed/chain';
 
 /**
- * Runtime configuration. The Sealed server writes /config.js with
- * window.__SEALED__ = {...}; a static host can ship its own config.js.
- * The seller can override the network in Settings (stored in this browser).
+ * Runtime configuration. Sealed is a static site: config.js (shipped next to
+ * index.html) sets window.__SEALED__ = {...}, so a deploy can point at a
+ * registry contract without rebuilding. The seller can override the network
+ * in Settings (stored in this browser).
  */
 export interface AppConfig {
   network: NetworkConfig;
   /** Public base URL used inside QR links. Empty = this page's own address. */
   publicUrl: string;
-  /** Read QoreChain through the Sealed server's /api/qore proxy (avoids browser CORS limits). */
-  useProxy: boolean;
-  /** Base URL of the Sealed server API. Empty = same origin. */
-  apiBase: string;
-  /** Whether the server offers the AI sale-parser endpoint. */
-  aiParser: boolean;
 }
 
 declare global {
@@ -36,9 +31,6 @@ export function loadConfig(): AppConfig {
   return {
     network: { ...TESTNET, ...(injected.network ?? {}), ...override },
     publicUrl: injected.publicUrl ?? '',
-    useProxy: injected.useProxy ?? false,
-    apiBase: injected.apiBase ?? '',
-    aiParser: injected.aiParser ?? false,
   };
 }
 

@@ -1,10 +1,9 @@
-import { DemoWallet, QorexWallet, WalletError, type Wallet } from '@sealed/chain';
+import { DemoWallet, QorexEvmWallet, WalletError, type Wallet } from '@sealed/chain';
 import type { AppConfig } from './config.ts';
 import { getState, setState } from './store.ts';
 
-export async function getWallet(cfg: AppConfig): Promise<Wallet> {
-  if (getState().walletMode === 'demo') return new DemoWallet(cfg.network, cfg.apiBase);
-  const q = await QorexWallet.detect(cfg.network);
+export async function getQorex(cfg: AppConfig): Promise<QorexEvmWallet> {
+  const q = await QorexEvmWallet.detect(cfg.network);
   if (!q) {
     throw new WalletError(
       'not_installed',
@@ -12,6 +11,11 @@ export async function getWallet(cfg: AppConfig): Promise<Wallet> {
     );
   }
   return q;
+}
+
+export async function getWallet(cfg: AppConfig): Promise<Wallet> {
+  if (getState().walletMode === 'demo') return new DemoWallet();
+  return getQorex(cfg);
 }
 
 export async function connectWallet(cfg: AppConfig): Promise<{ address: string; kind: 'qorex' | 'demo' }> {

@@ -2,7 +2,7 @@
   "name": "sealed",
   "version": "1.0.0",
   "private": true,
-  "description": "Sealed: post-quantum receipts nobody can fake, built on QoreChain.",
+  "description": "Sealed: post-quantum receipts nobody can fake, sealed in a QoreChain contract.",
   "license": "MIT",
   "type": "module",
   "workspaces": [
@@ -13,12 +13,14 @@
     "node": ">=22.6"
   },
   "scripts": {
-    "dev": "node scripts/dev.mjs",
+    "dev": "node apps/web/build.mjs --serve",
     "build": "node apps/web/build.mjs",
-    "start": "node --experimental-strip-types --no-warnings apps/server/src/server.ts",
-    "test": "node --experimental-strip-types --no-warnings --test \"packages/*/test/*.test.ts\" \"apps/server/test/*.test.ts\"",
+    "start": "node apps/web/build.mjs --serve",
+    "test": "node --experimental-strip-types --no-warnings --test \"packages/*/test/*.test.ts\"",
     "test:e2e": "node e2e/run.mjs",
     "test:qr": "node --experimental-strip-types --no-warnings scripts/qr-cases.ts > qr-cases.json && python3 scripts/verify-qr.py qr-cases.json",
+    "contract:build": "node contracts/export.mjs",
+    "contract:test": "cd contracts && forge test",
     "typecheck": "tsc -p tsconfig.json",
     "check": "npm run typecheck && npm test && npm run build && npm run test:e2e"
   },

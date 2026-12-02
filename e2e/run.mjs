@@ -1,11 +1,10 @@
-// End-to-end test: real web app + real Sealed server + mock QoreChain node + mock QoreX wallet.
-// Covers: seal with QoreX → QR link → buyer verifies (phone) → edited copy caught → demo mode
-// across browsers → receipts history with check counts → dark mode → wallet rejection.
+// End-to-end test: the built static app + a mock QoreChain EVM node + a mock QoreX wallet. No backend.
+// Covers: deploy the contract → seal with QoreX → QR link → buyer verifies (phone) → edited copy caught
+// → demo mode across browsers → receipts history → dark mode → wallet rejection.
 // Run after `npm run build`:  npm run test:e2e
-import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { createServer } from 'node:http';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { qorexMockScript, startMockChain } from './mock-chain.mjs';
@@ -13,9 +12,9 @@ import { qorexMockScript, startMockChain } from './mock-chain.mjs';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const shots = join(root, 'e2e/artifacts');
 mkdirSync(shots, { recursive: true });
-const SELLER = 'qor1x9q8w7e6r5t4y3u2i1o0p8k2fz4ndl3n';
-const PORT = 8790 + Math.floor(Math.random() * 100);
-const BASE = `http://127.0.0.1:${PORT}`;
+const dist = join(root, 'apps/web/dist');
+const SELLER = '0x5e11e2a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3';
+const REGISTRY = '0x00000000000000000000000000000000005ea1ed';
 let failures = 0;
 const step = async (name, fn) => {
   const t = Date.now();
@@ -25,16 +24,22 @@ const step = async (name, fn) => {
 const settle = (p) => p.waitForTimeout(1400); // let entrance animations finish before screenshots
 const expect = (cond, msg) => { if (!cond) throw new Error(msg); };
 
-const chain = await startMockChain();
-const server = spawn(process.execPath, ['--experimental-strip-types', '--no-warnings', join(root, 'apps/server/src/server.ts')], {
-  env: { ...process.env, PORT: String(PORT), HOST: '127.0.0.1', QORE_REST: chain.url, SEALED_DATA_DIR: mkdtempSync(join(tmpdir(), 'sealed-e2e-')), ANTHROPIC_API_KEY: '' },
-  stdio: ['ignore', 'pipe', 'inherit'],
+const chain = await startMockChain({ registry: REGISTRY });
+// Any static host works; this one just serves dist/ with config.js pointing at the mock chain.
+const configJs = (registry) => `window.__SEALED__ = { network: { rpc: '${chain.url}', registry: '${registry}' } };`;
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.map': 'application/json' };
+const server = createServer((req, res) => {
+  const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  if (path === '/config.js') { res.setHeader('content-type', 'text/javascript'); return res.end(configJs(REGISTRY)); }
+  const file = join(dist, normalize(path === '/' ? '/index.html' : path).replace(/^([/\\])+/, ''));
+  try {
+    const body = readFileSync(file);
+    res.setHeader('content-type', TYPES[extname(file)] ?? 'application/octet-stream');
+    res.end(body);
+  } catch { res.statusCode = 404; res.end('not found'); }
 });
-await new Promise((resolve, reject) => {
-  server.stdout.on('data', (d) => String(d).includes('Sealed →') && resolve());
-  server.on('exit', (c) => reject(new Error(`server exited ${c}`)));
-  setTimeout(() => reject(new Error('server did not start')), 10_000);
-});
+await new Promise((r) => server.listen(0, '127.0.0.1', r));
+const BASE = `http://127.0.0.1:${server.address().port}`;
 
 const browser = await chromium.launch();
 const errors = [];
@@ -44,6 +49,26 @@ const watch = (page, label) => {
 };
 
 console.log('\nSealed end-to-end\n');
+await step('a seller deploys SealedRegistry through QoreX from the deploy page', async () => {
+  const ctx = await browser.newContext();
+  await ctx.addInitScript(qorexMockScript(chain.url, SELLER));
+  await ctx.route('**/config.js', (r) => r.fulfill({ contentType: 'text/javascript', body: configJs('') }));
+  const d = await ctx.newPage();
+  watch(d, 'deploy');
+  await d.goto(`${BASE}/#/app/settings`);
+  await d.getByText('No Sealed contract is set yet', { exact: false }).waitFor();
+  await d.getByRole('link', { name: 'Deploy contract' }).click();
+  await d.getByRole('button', { name: 'Deploy with QoreX' }).click();
+  await d.getByRole('heading', { name: 'Contract ready' }).waitFor({ timeout: 30_000 });
+  const sent = (await d.evaluate(() => window.__qorexCalls)).find((c) => c.method === 'eth_sendTransaction').params[0];
+  expect(!sent.to && sent.data.endsWith('1'.padStart(64, '0')), 'deploy tx should have no "to" and requirePqc = true');
+  const saved = await d.evaluate(() => JSON.parse(localStorage.getItem('sealed.network.override')).registry);
+  expect(/^0x[0-9a-f]{40}$/.test(saved), `registry not saved: ${saved}`);
+  await d.getByText(`registry: '${saved}'`, { exact: false }).waitFor();
+  await settle(d); await d.screenshot({ path: join(shots, '00-deploy.png'), fullPage: true });
+  await ctx.close();
+});
+
 const seller = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
 await seller.addInitScript(qorexMockScript(chain.url, SELLER));
 const page = await seller.newPage();
@@ -73,16 +98,16 @@ await step('seller builds a sale from taps and plain words', async () => {
   await settle(page); await page.screenshot({ path: join(shots, '02-sale.png') });
 });
 
-await step('sealing calls QoreX with a MsgSend + SEALED1 memo and lands on the receipt', async () => {
+await step('sealing calls SealedRegistry.seal(fingerprint, total) through QoreX and lands on the receipt', async () => {
   await page.getByRole('button', { name: /Seal receipt/ }).first().click();
   await page.waitForURL(/#\/r\/SLD-/, { timeout: 30_000 });
-  const calls = await page.evaluate(() => window.qorex.native.calls);
-  const sign = calls.find((c) => c[0] === 'signAndBroadcast')[1];
-  expect(sign.chainId === 'qorechain-diana', 'wrong chain');
-  expect(sign.messages[0].typeUrl === '/cosmos.bank.v1beta1.MsgSend', 'wrong message type');
-  expect(/^SEALED1 [0-9a-f]{64} 9980000$/.test(sign.memo), `bad memo ${sign.memo}`);
+  const calls = await page.evaluate(() => window.__qorexCalls);
+  const tx = calls.find((c) => c.method === 'eth_sendTransaction').params[0];
+  expect(tx.to === REGISTRY, `sent to ${tx.to}`);
+  expect(tx.from === SELLER, `sent from ${tx.from}`);
+  expect(new RegExp(`^0x6c6bc637[0-9a-f]{64}${(9_980_000).toString(16).padStart(64, '0')}$`).test(tx.data), `bad calldata ${tx.data}`);
   await page.getByText('Confirmed').waitFor({ timeout: 20_000 });
-  await page.getByText('verified ✓').waitFor();
+  await page.getByText('on file ✓').waitFor();
   verifyUrl = await page.locator('svg[data-qr]').first().getAttribute('data-qr');
   expect(verifyUrl.startsWith(`${BASE}/#/v/`), `QR link ${verifyUrl}`);
   await settle(page); await page.screenshot({ path: join(shots, '03-sealed.png'), fullPage: true });
@@ -116,7 +141,7 @@ await step('an edited copy is caught and shows the sealed amount', async () => {
 
 await step('a link to a transaction that does not exist is rejected', async () => {
   const [base, frag] = verifyUrl.split('#/v/');
-  const fake = `${base}#/v/${frag.slice(0, frag.lastIndexOf('.'))}.${'F'.repeat(64)}`;
+  const fake = `${base}#/v/${frag.slice(0, frag.lastIndexOf('.'))}.0x${'f'.repeat(64)}`;
   await buyer.goto(fake);
   await buyer.getByText('There is no matching seal on QoreChain', { exact: false }).waitFor({ timeout: 30_000 });
 });
@@ -126,10 +151,10 @@ await step('garbage links get a clear message', async () => {
   await buyer.getByRole('heading', { name: "This isn't a Sealed receipt" }).waitFor();
 });
 
-await step('receipts history lists the sale with buyer-check counts', async () => {
+await step('receipts history lists the sale as sealed', async () => {
   await page.goto(`${BASE}/#/app/receipts`);
   await page.getByRole('cell', { name: 'Ada Okafor' }).waitFor();
-  await page.locator('.pill-bad', { hasText: 'Edited copy caught' }).first().waitFor({ timeout: 10_000 });
+  await page.locator('.pill-ok', { hasText: 'Sealed' }).first().waitFor({ timeout: 10_000 });
   await settle(page); await page.screenshot({ path: join(shots, '06-receipts.png') });
 });
 
@@ -157,7 +182,7 @@ await step('demo mode seals without a wallet and verifies from another browser',
   await d.waitForURL(/#\/r\/SLD-/, { timeout: 30_000 });
   await d.getByText('Demo mode: not on QoreChain').waitFor();
   const url = await d.locator('svg[data-qr]').first().getAttribute('data-qr');
-  expect(url.includes('.DEMO'), 'demo hash missing');
+  expect(url.includes('.DEMO-'), 'demo id missing');
   const other = await browser.newContext();
   const o = await other.newPage();
   await o.goto(url);
@@ -200,7 +225,7 @@ await step('no runtime errors in any page', async () => {
 
 writeFileSync(join(shots, 'verify-url.txt'), verifyUrl);
 await browser.close();
-server.kill();
+server.close();
 chain.server.close();
 console.log(`\n${failures ? `${failures} failed` : 'All end-to-end checks passed'}. Screenshots: e2e/artifacts/\n`);
 process.exit(failures ? 1 : 0);

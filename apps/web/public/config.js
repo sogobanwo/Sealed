@@ -1,6 +1,11 @@
-// Runtime settings for static hosting. The Sealed server (apps/server) replaces this file.
+// Runtime settings. Sealed is a static site: edit this file on your host (no rebuild needed).
 window.__SEALED__ = {
+  network: {
+    // Paste the SealedRegistry address after deploying it (open the app at #/deploy).
+    registry: '',
+    // Defaults: QoreChain testnet (diana), EVM chain 9800.
+    // rpc: 'https://evm-testnet.qore.host',
+    // evmChainId: 9800,
+  },
   // publicUrl: 'https://your-domain.example',   // used inside QR links; defaults to this page's address
-  // network: { chainId: 'qorechain-diana', rest: 'https://api-testnet.qore.host' },
-  useProxy: false,
 };

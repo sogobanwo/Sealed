@@ -1,19 +1,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  buildMemo, buildVerifyUrl, canonicalJson, decodeReceipt, encodeReceipt, fingerprint, formatNaira,
-  formatNairaCompact, memoFor, parseMemo, parseNaira, parseSaleText, parseVerifyLink, receiptTotal,
+  buildVerifyUrl, canonicalJson, decodeReceipt, encodeReceipt, fingerprint, formatNaira,
+  formatNairaCompact, parseNaira, parseSaleText, parseVerifyLink, receiptTotal,
   verifyReceipt, assertValidReceipt, type ChainTx, type Receipt,
 } from '../src/index.ts';
 
 const receipt: Receipt = {
-  v: 1, id: 'SLD-2026-0043', s: 'Mama Ngozi Provisions', a: 'qor1x9q8w7e6r5t4y3u2i1o0p8k2f',
+  v: 1, id: 'SLD-2026-0043', s: 'Mama Ngozi Provisions', a: '0x5e11e200000000000000000000000000000a11ce',
   b: 'Ada Okafor', items: [{ n: 'Rice, 50kg bag', q: 2, p: 4_500_000 }, { n: 'Groundnut oil, 5L', q: 1, p: 850_000 }],
   m: 'transfer', t: 1_796_166_000, c: 'qorechain-diana',
 };
 
 async function sealedTx(r: Receipt, over: Partial<ChainTx> = {}): Promise<ChainTx> {
-  return { hash: 'ABC123DEF456', code: 0, memo: memoFor(r, await fingerprint(r)), signer: r.a, pqc: 'verified', source: 'test', ...over };
+  return { hash: '0xabc123', code: 0, seal: { fp: await fingerprint(r), total: receiptTotal(r) }, signer: r.a, pqc: 'verified', source: 'test', ...over };
 }
 
 test('money formatting and parsing', () => {
@@ -32,6 +32,7 @@ test('totals and validation', () => {
   assert.doesNotThrow(() => assertValidReceipt(receipt));
   assert.throws(() => assertValidReceipt({ ...receipt, items: [] }), /no items/);
   assert.throws(() => assertValidReceipt({ ...receipt, items: [{ n: 'x', q: 0, p: 1 }] }), /bad quantity/);
+  assert.throws(() => assertValidReceipt({ ...receipt, a: 'qor1x9q8w7e6r5t4y3u2i1o0p8k2f' }), /seller address/);
 });
 
 test('canonical JSON ignores key order', async () => {
@@ -39,14 +40,6 @@ test('canonical JSON ignores key order', async () => {
   assert.equal(canonicalJson(shuffled), canonicalJson(receipt));
   assert.equal(await fingerprint(shuffled), await fingerprint(receipt));
   assert.match(await fingerprint(receipt), /^[0-9a-f]{64}$/);
-});
-
-test('memo round trip', async () => {
-  const fp = await fingerprint(receipt);
-  const memo = buildMemo(fp, 9_850_000);
-  assert.ok(new TextEncoder().encode(memo).length <= 256, 'QoreX memo limit is 256 bytes');
-  assert.deepEqual(parseMemo(memo), { fp, total: 9_850_000 });
-  assert.equal(parseMemo('hello'), null);
 });
 
 test('verify link round trip, including unicode', () => {
@@ -81,7 +74,9 @@ test('verify: edited amount is caught and the signed total is shown', async () =
 test('verify: other failure modes', async () => {
   assert.equal((await verifyReceipt(receipt, null)).status, 'not_found');
   assert.equal((await verifyReceipt(receipt, await sealedTx(receipt, { code: 5 }))).status, 'failed_tx');
-  assert.equal((await verifyReceipt(receipt, await sealedTx(receipt, { signer: 'qor1someoneelse0000000' }))).status, 'wrong_signer');
+  assert.equal((await verifyReceipt(receipt, await sealedTx(receipt, { signer: '0x' + '1'.repeat(40) }))).status, 'wrong_signer');
+  assert.equal((await verifyReceipt(receipt, await sealedTx(receipt, { signer: receipt.a.toUpperCase().replace('0X', '0x') }))).status, 'verified', 'address case does not matter');
+  assert.equal((await verifyReceipt(receipt, await sealedTx(receipt, { seal: null }))).status, 'tampered');
   assert.equal((await verifyReceipt(receipt, await sealedTx(receipt, { pqc: 'unknown' }))).status, 'not_hybrid');
   assert.equal((await verifyReceipt(receipt, await sealedTx(receipt, { pqc: 'failed' }))).status, 'not_hybrid');
 });

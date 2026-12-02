@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
-import { formatNaira, parseNaira, parseSaleText, type DraftItem, type PaidBy } from '@sealed/core';
-import { WalletError } from '@sealed/chain';
+import { formatNaira, parseNaira, parseSaleText, type PaidBy } from '@sealed/core';
+import { isAddress, WalletError } from '@sealed/chain';
 import { Icon, Diamond, Rings, Spinner, tileBg } from '../components/icons.tsx';
 import { ProductArt } from '../components/ProductArt.tsx';
 import { AppShell, MobileHead, ThemeButton } from '../components/shell.tsx';
@@ -21,26 +21,6 @@ function greeting(): string {
   return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
 }
 
-async function parseWithServer(text: string, products: Product[]): Promise<DraftItem[]> {
-  const cfg = getConfig();
-  if (cfg.aiParser) {
-    try {
-      const res = await fetch(`${cfg.apiBase}/api/parse`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ text, catalog: products.map(({ id, name, price }) => ({ id, name, price })) }),
-      });
-      if (res.ok) {
-        const body = (await res.json()) as { items: DraftItem[] };
-        if (Array.isArray(body.items) && body.items.length) return body.items;
-      }
-    } catch {
-      /* fall back to the on-device parser */
-    }
-  }
-  return parseSaleText(text, products);
-}
-
 function AiBar() {
   const products = useStore((s) => s.products);
   const [text, setText] = useState('');
@@ -48,7 +28,7 @@ function AiBar() {
   const submit = async () => {
     if (!text.trim()) return;
     setBusy(true);
-    const items = await parseWithServer(text, products);
+    const items = parseSaleText(text, products);
     setBusy(false);
     if (!items.length) {
       toast('Could not find items in that. Try "2 bags rice 45k each".');
@@ -202,7 +182,7 @@ function ReceiptPanel({ onSeal, className }: { onSeal: () => void; className: st
       </div>
       <div className="totals">
         <div className="row" style={{ justifyContent: 'space-between' }}><span className="muted">Subtotal</span><span className="num" style={{ fontWeight: 600 }}>{formatNaira(total)}</span></div>
-        <div className="row" style={{ justifyContent: 'space-between' }}><span className="muted">Sealing fee</span><span className="mono" style={{ fontSize: 13 }}>{Number(cfg.network.sealAmount) / 1e6} test QOR + gas</span></div>
+        <div className="row" style={{ justifyContent: 'space-between' }}><span className="muted">Sealing fee</span><span className="mono" style={{ fontSize: 13 }}>{isAddress(cfg.network.registry) ? 'gas only, in test QOR' : 'contract not set'}</span></div>
         <div className="row" style={{ justifyContent: 'space-between', alignItems: 'baseline', paddingTop: 6 }}><span style={{ fontSize: 16, fontWeight: 700 }}>Total</span><span className="big-money" style={{ fontSize: 32 }}>{formatNaira(total)}</span></div>
       </div>
       <p className="notice notice-warn" style={{ margin: 0 }}>

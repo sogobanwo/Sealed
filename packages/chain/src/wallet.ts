@@ -1,13 +1,19 @@
 export interface WalletAccount {
+  /** 0x address, lowercase */
   address: string;
-  algo?: string;
 }
 
 export interface SealResult {
   txHash: string;
   height?: number;
-  /** QoreX's view of post-quantum protection: shielded | downgraded | pending | classical */
-  shield?: string;
+}
+
+/** What gets written to the SealedRegistry contract. */
+export interface SealInput {
+  /** 64 hex chars, SHA-256 of the canonical receipt */
+  fingerprint: string;
+  /** receipt total in kobo */
+  total: number;
 }
 
 export type WalletErrorKind =
@@ -16,6 +22,7 @@ export type WalletErrorKind =
   | 'no_pqc_key'
   | 'wrong_network'
   | 'unsupported'
+  | 'no_registry'
   | 'broadcast_failed'
   | 'unknown';
 
@@ -34,6 +41,6 @@ export interface Wallet {
   readonly kind: 'qorex' | 'demo';
   readonly label: string;
   connect(): Promise<WalletAccount>;
-  /** Send the seal transaction (a tiny transfer to yourself carrying the memo). */
-  seal(account: WalletAccount, memo: string): Promise<SealResult>;
+  /** Call SealedRegistry.seal(fingerprint, total) from the seller's account. */
+  seal(account: WalletAccount, input: SealInput): Promise<SealResult>;
 }

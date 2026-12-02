@@ -1,58 +1,94 @@
-// A stand-in QoreChain node for end-to-end tests. It speaks the one REST route Sealed reads
-// (GET /cosmos/tx/v1beta1/txs/{hash}) and accepts broadcasts from the mock QoreX wallet below.
+// A stand-in QoreChain EVM node for end-to-end tests. It answers the JSON-RPC calls Sealed makes
+// (eth_getTransactionReceipt, eth_call, eth_getCode, eth_chainId) and executes the two transactions
+// the mock QoreX wallet sends: deploying SealedRegistry and calling seal(bytes32,uint64).
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
 
-export function startMockChain(port = 0) {
-  const txs = new Map();
+const SEL_SEAL = '6c6bc637';
+const SEL_REQUIRE_PQC = 'eb71be14';
+const TOPIC_SEALED = '0x2755a26eda7373d9b68c04df50fd9c27c651b61bb99dec400dfc65471bdbe93f';
+const word = (hex) => hex.replace(/^0x/, '').padStart(64, '0');
+
+export function startMockChain({ registry, port = 0 }) {
+  const receipts = new Map();
+  const registries = new Set([registry.toLowerCase()]);
   let height = 1_284_500;
+  const newHash = (s) => `0x${createHash('sha256').update(`${s}|${Date.now()}|${Math.random()}`).digest('hex')}`;
+
+  function send({ from, to, data }) {
+    const hash = newHash(`${from}|${to}|${data}`);
+    const base = { transactionHash: hash, blockNumber: `0x${(++height).toString(16)}`, from: from.toLowerCase(), to: to ?? null, contractAddress: null, logs: [] };
+    if (!to) {
+      const address = `0x${hash.slice(-40)}`;
+      registries.add(address);
+      receipts.set(hash, { ...base, status: '0x1', contractAddress: address });
+    } else if (registries.has(to.toLowerCase()) && data.startsWith(`0x${SEL_SEAL}`)) {
+      const fp = data.slice(10, 74);
+      const total = data.slice(74, 138);
+      receipts.set(hash, {
+        ...base, status: '0x1',
+        logs: [{ address: to.toLowerCase(), topics: [TOPIC_SEALED, `0x${fp}`, `0x${word(from.toLowerCase())}`], data: `0x${total}${word('1')}` }],
+      });
+    } else {
+      receipts.set(hash, { ...base, status: '0x0' });
+    }
+    return hash;
+  }
+
+  function call(method, params) {
+    switch (method) {
+      case 'eth_chainId': return '0x2648';
+      case 'eth_getTransactionReceipt': return receipts.get(String(params[0]).toLowerCase()) ?? null;
+      case 'eth_getCode': return registries.has(String(params[0]).toLowerCase()) ? '0x6080' : '0x';
+      case 'eth_call': return String(params[0].data).startsWith(`0x${SEL_REQUIRE_PQC}`) ? `0x${word('1')}` : `0x${word('1')}${word('1')}`;
+      default: throw new Error(`mock chain: unsupported ${method}`);
+    }
+  }
+
   const server = createServer(async (req, res) => {
     res.setHeader('access-control-allow-origin', '*');
     res.setHeader('access-control-allow-headers', 'content-type');
     if (req.method === 'OPTIONS') return res.end();
-    const url = new URL(req.url, 'http://x');
-    if (req.method === 'POST' && url.pathname === '/mock/broadcast') {
-      let body = '';
-      for await (const c of req) body += c;
-      const { from, memo, pqc = true } = JSON.parse(body);
-      const hash = createHash('sha256').update(`${from}|${memo}|${Date.now()}|${Math.random()}`).digest('hex').toUpperCase();
-      txs.set(hash, {
-        tx: { body: { memo, messages: [{ '@type': '/cosmos.bank.v1beta1.MsgSend', from_address: from, to_address: from, amount: [{ denom: 'uqor', amount: '1000' }] }] } },
-        tx_response: {
-          txhash: hash, code: 0, height: String(++height), timestamp: new Date().toISOString(),
-          events: [
-            { type: 'pqc_hybrid_verify', attributes: [{ key: 'status', value: pqc ? 'verified' : 'failed' }, { key: 'algorithm', value: 'ML-DSA-87' }] },
-            { type: 'transfer', attributes: [{ key: 'amount', value: '1000uqor' }] },
-          ],
-        },
-      });
-      res.setHeader('content-type', 'application/json');
-      return res.end(JSON.stringify({ txHash: hash, code: 0, height }));
-    }
-    const m = url.pathname.match(/^\/cosmos\/tx\/v1beta1\/txs\/([0-9A-F]+)$/i);
+    let body = '';
+    for await (const c of req) body += c;
     res.setHeader('content-type', 'application/json');
-    if (m && txs.has(m[1].toUpperCase())) return res.end(JSON.stringify(txs.get(m[1].toUpperCase())));
-    res.statusCode = 404;
-    res.end(JSON.stringify({ code: 5, message: 'tx not found' }));
+    const msg = JSON.parse(body || '{}');
+    if (req.url === '/mock/send') return res.end(JSON.stringify({ hash: send(msg) }));
+    try {
+      res.end(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: call(msg.method, msg.params ?? []) }));
+    } catch (e) {
+      res.end(JSON.stringify({ jsonrpc: '2.0', id: msg.id, error: { code: -32601, message: e.message } }));
+    }
   });
-  return new Promise((resolve) => server.listen(port, '127.0.0.1', () => resolve({ server, url: `http://127.0.0.1:${server.address().port}`, txs })));
+  return new Promise((resolve) => server.listen(port, '127.0.0.1', () => resolve({ server, url: `http://127.0.0.1:${server.address().port}`, receipts })));
 }
 
-/** Injected into the page: a QoreX native provider that follows the documented API. */
+/**
+ * Injected into the page: a QoreX EVM provider announced over EIP-6963 (rdns network.qore.qorex),
+ * like the real extension. It never sets window.ethereum.
+ */
 export function qorexMockScript(chainUrl, address) {
   return `
-    window.qorex = { native: {
-      capabilities: ['signAndBroadcast', 'signDirectAddsPqcLayer'],
-      calls: [],
-      async enable(chainId) { this.calls.push(['enable', chainId]); if (chainId !== 'qorechain-diana') { const e = new Error('Unknown chain'); e.code = 4902; throw e; } },
-      async getKey(chainId) { return { bech32Address: ${JSON.stringify(address)}, algo: 'secp256k1', name: 'Test seller' }; },
-      async signAndBroadcast(req) {
-        this.calls.push(['signAndBroadcast', req]);
-        if (window.__qorexReject) { const e = new Error('User rejected'); e.code = 4001; throw e; }
-        const bytes = Uint8Array.from(atob(req.messages[0].value), c => c.charCodeAt(0));
-        const from = new TextDecoder().decode(bytes.slice(2, 2 + bytes[1]));
-        const r = await fetch(${JSON.stringify(chainUrl)} + '/mock/broadcast', { method: 'POST', body: JSON.stringify({ from, memo: req.memo }) }).then(r => r.json());
-        return { txHash: r.txHash.toLowerCase(), code: 0, height: r.height, shield: 'shielded' };
-      },
-    } };`;
+    (() => {
+      const calls = [];
+      const provider = {
+        async request({ method, params }) {
+          calls.push({ method, params });
+          if (method === 'eth_requestAccounts') return [${JSON.stringify(address)}];
+          if (method === 'eth_chainId') return '0x2648';
+          if (method === 'eth_sendTransaction') {
+            if (window.__qorexReject) { const e = new Error('User rejected'); e.code = 4001; throw e; }
+            const r = await fetch(${JSON.stringify(chainUrl)} + '/mock/send', { method: 'POST', body: JSON.stringify(params[0]) }).then((r) => r.json());
+            return r.hash;
+          }
+          const e = new Error('unsupported'); e.code = 4200; throw e;
+        },
+      };
+      window.__qorexCalls = calls;
+      const announce = () => window.dispatchEvent(new CustomEvent('eip6963:announceProvider', {
+        detail: Object.freeze({ info: { uuid: 'qorex-test', name: 'QoreX', icon: '', rdns: 'network.qore.qorex' }, provider }),
+      }));
+      window.addEventListener('eip6963:requestProvider', announce);
+      announce();
+    })();`;
 }
