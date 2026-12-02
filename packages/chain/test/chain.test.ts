@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  demoHash, encodeDeploy, encodeSeal, isDemoHash, lookupTx, QorexEvmWallet, readDemoTx, readSeal, TESTNET, WalletError,
+  demoHash, encodeDeploy, encodeSeal, explorerTxUrl, isDemoHash, lookupTx, MAINNET, QorexEvmWallet, readDemoTx, readSeal, TESTNET, WalletError,
   type Eip1193, type NetworkConfig,
 } from '../src/index.ts';
 import { REGISTRY_BYTECODE, SEL_GET_SEAL, SEL_REQUIRE_PQC, SEL_SEAL, TOPIC_SEALED } from '../src/registry.generated.ts';
@@ -111,6 +111,11 @@ test('readSeal: look-alike events, failed and unknown transactions', async () =>
   await assert.rejects(readSeal(TESTNET, HASH, mockRpc(receiptWith())), /no registry/);
   const down = (async () => { throw new TypeError('fetch failed'); }) as typeof fetch;
   await assert.rejects(readSeal(cfg, HASH, down), /Could not reach QoreChain/);
+});
+
+test('explorer links open on the configured network', () => {
+  assert.equal(explorerTxUrl(TESTNET, HASH), `https://explore.qore.network/tx/${HASH}?network=testnet`);
+  assert.equal(explorerTxUrl(MAINNET, HASH), `https://explore.qore.network/tx/${HASH}?network=mainnet`);
 });
 
 test('demo seals travel inside their id', async () => {

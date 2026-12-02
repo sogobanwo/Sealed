@@ -26,8 +26,10 @@ export const MAINNET: NetworkConfig = {
   rpc: 'https://evm.qore.host',
 };
 
+/** The explorer defaults to mainnet; ?network= sets its qore-network cookie so the link opens on the right chain. */
 export function explorerTxUrl(cfg: NetworkConfig, hash: string): string {
-  return `${cfg.explorer.replace(/\/$/, '')}/tx/${hash}`;
+  const network = cfg.evmChainId === MAINNET.evmChainId ? 'mainnet' : 'testnet';
+  return `${cfg.explorer.replace(/\/$/, '')}/tx/${hash}?network=${network}`;
 }
 
 export function isAddress(s: string): boolean {
